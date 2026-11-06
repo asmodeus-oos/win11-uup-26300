@@ -1,0 +1,94 @@
+name: Build Windows 11 UUP ISO and Upload to Google Drive
+
+on:
+  workflow_dispatch:
+    inputs:
+      remote_name:
+        description: 'rclone remote name (as defined in rclone.conf)'
+        required: true
+        default: 'gdrive'
+      target_folder:
+        description: 'Destination folder on Google Drive'
+        required: true
+        default: 'Windows-ISOs'
+
+jobs:
+  build:
+    name: Build ISO & Upload
+    runs-on: windows-latest
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Free Disk Space
+        run: |
+          Write-Host "Freeing cached toolkits from runner..."
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "C:\hostedtoolcache\windows\Java*"
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "C:\hostedtoolcache\windows\Ruby*"
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "C:\hostedtoolcache\windows\Go*"
+          Get-PSDrive C, D
+        shell: pwsh
+
+      - name: Install rclone
+        run: |
+          choco install rclone -y
+          rclone version
+        shell: pwsh
+
+      - name: Configure rclone
+        env:
+          RCLONE_CONFIG_DATA: ${{ secrets.RCLONE_CONFIG }}
+        run: |
+          if (-not $env:RCLONE_CONFIG_DATA) {
+              Write-Error "Secret RCLONE_CONFIG is missing! Add it under repo Settings -> Secrets and variables -> Actions."
+              exit 1
+          }
+          $configDir = "$env:USERPROFILE\.config\rclone"
+          if (-not (Test-Path $configDir)) {
+              New-Item -ItemType Directory -Force -Path $configDir | Out-Null
+          }
+          [System.IO.File]::WriteAllText("$configDir\rclone.conf", $env:RCLONE_CONFIG_DATA)
+          Write-Host "rclone configured successfully. Configured remotes:"
+          rclone listremotes
+        shell: pwsh
+
+      - name: Build Windows 11 ISO with UUP dump
+        run: |
+          Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -Name 'LongPathsEnabled' -Value 1 -ErrorAction SilentlyContinue
+
+          # Work from C:\uup for short path safety
+          New-Item -ItemType Directory -Force -Path "C:\uup" | Out-Null
+          Copy-Item -Path * -Destination "C:\uup" -Recurse -Force
+          Set-Location -Path "C:\uup"
+
+          Write-Host "Starting UUP download and ISO creation..."
+          cmd.exe /c "uup_download_windows.cmd 49127c4b-02dc-482e-ac4f-ec4d659b7547 < nul"
+
+          # Locate built ISO
+          $iso = Get-ChildItem -Path "C:\uup" -Filter "*.iso" -Recurse | Select-Object -First 1
+          if (-not $iso) {
+              Write-Error "Build failed: No ISO generated!"
+              exit 1
+          }
+          Write-Host "ISO created: $($iso.FullName) ($([math]::Round($iso.Length / 1GB, 2)) GB)"
+          Move-Item -Path $iso.FullName -Destination "$env:GITHUB_WORKSPACE\"
+        shell: pwsh
+
+      - name: Upload ISO to Google Drive
+        run: |
+          $iso = Get-ChildItem -Path "$env:GITHUB_WORKSPACE" -Filter "*.iso" | Select-Object -First 1
+          if (-not $iso) {
+              Write-Error "ISO not found in workspace!"
+              exit 1
+          }
+          $remote = "${{ github.event.inputs.remote_name }}"
+          if (-not $remote) { $remote = "gdrive" }
+          $folder = "${{ github.event.inputs.target_folder }}"
+          if (-not $folder) { $folder = "Windows-ISOs" }
+
+          Write-Host "Uploading $($iso.Name) to ${remote}:${folder}..."
+          rclone copy "$($iso.FullName)" "${remote}:${folder}" -P --drive-chunk-size 64M --transfers 4
+          Write-Host "Upload finished successfully!"
+        shell: pwsh

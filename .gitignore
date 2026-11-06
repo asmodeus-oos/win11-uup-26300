@@ -1,0 +1,15 @@
+# ISO and temporary build artifacts
+*.iso
+*.ISO
+*.wim
+*.esd
+*.swm
+*.log
+*.tmp
+UUPs/
+bin/
+rclone.conf
+files/aria2c.exe
+files/7zr.exe
+files/uup-converter-wimlib.7z
+files/aria2_script.*.txt
