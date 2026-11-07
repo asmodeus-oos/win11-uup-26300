@@ -58,20 +58,26 @@ jobs:
         run: |
           Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -Name 'LongPathsEnabled' -Value 1 -ErrorAction SilentlyContinue
 
-          # Work from C:\uup for short path safety
-          New-Item -ItemType Directory -Force -Path "C:\uup" | Out-Null
-          Copy-Item -Path * -Destination "C:\uup" -Recurse -Force
-          Set-Location -Path "C:\uup"
+          # Set Temp and Work directory on D: (has 110+ GB free space; C: has only ~31GB and fails DISM with Error 112)
+          New-Item -ItemType Directory -Force -Path "D:\temp" | Out-Null
+          New-Item -ItemType Directory -Force -Path "D:\uup" | Out-Null
+          [System.Environment]::SetEnvironmentVariable('TEMP', 'D:\temp', 'Machine')
+          [System.Environment]::SetEnvironmentVariable('TMP', 'D:\temp', 'Machine')
+          $env:TEMP = "D:\temp"
+          $env:TMP = "D:\temp"
+
+          Copy-Item -Path * -Destination "D:\uup" -Recurse -Force
+          Set-Location -Path "D:\uup"
 
           # Pre-fetch aria2c directly
-          New-Item -ItemType Directory -Force -Path "C:\uup\files" | Out-Null
-          Invoke-WebRequest -Uri "https://uupdump.net/misc/aria2c.exe" -OutFile "C:\uup\files\aria2c.exe"
+          New-Item -ItemType Directory -Force -Path "D:\uup\files" | Out-Null
+          Invoke-WebRequest -Uri "https://uupdump.net/misc/aria2c.exe" -OutFile "D:\uup\files\aria2c.exe"
 
-          Write-Host "Starting UUP download and ISO creation..."
-          cmd.exe /c "uup_download_windows.cmd 49127c4b-02dc-482e-ac4f-ec4d659b7547 < nul"
+          Write-Host "Starting UUP download and ISO creation on D: drive (110GB free)..."
+          cmd.exe /c "set TEMP=D:\temp&& set TMP=D:\temp&& uup_download_windows.cmd 49127c4b-02dc-482e-ac4f-ec4d659b7547 < nul"
 
           # Locate built ISO
-          $iso = Get-ChildItem -Path "C:\uup" -Filter "*.iso" -Recurse | Select-Object -First 1
+          $iso = Get-ChildItem -Path "D:\uup" -Filter "*.iso" -Recurse | Select-Object -First 1
           if (-not $iso) {
               Write-Error "Build failed: No ISO generated!"
               exit 1
