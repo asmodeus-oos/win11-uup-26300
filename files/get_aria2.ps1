@@ -35,18 +35,8 @@ function Test-Hash {
 
     Write-Host -BackgroundColor Black -ForegroundColor Cyan "Verifying ${File}..."
 
-    try {
-        $filePath = "files\$File"
-        if (-not (Test-Path $filePath)) { return $false }
-        $fileStream = [System.IO.File]::OpenRead($filePath)
-        $sha = [System.Security.Cryptography.SHA256]::Create()
-        $hashBytes = $sha.ComputeHash($fileStream)
-        $fileStream.Close()
-        $fileHash = [System.BitConverter]::ToString($hashBytes).Replace('-', '').ToLower()
-        return ($fileHash -eq $Hash.ToLower())
-    } catch {
-        return $false
-    }
+    $fileHash = (Get-FileHash -Path "files\$File" -Algorithm SHA256 -ErrorAction Stop).Hash
+    return ($fileHash.ToLower() -eq $Hash)
 }
 
 if((Test-Existence -File $file) -and (Test-Hash -File $file -Hash $hash)) {
