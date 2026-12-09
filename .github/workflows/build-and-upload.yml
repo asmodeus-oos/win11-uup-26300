@@ -86,7 +86,15 @@ jobs:
           Move-Item -Path $iso.FullName -Destination "$env:GITHUB_WORKSPACE\"
         shell: pwsh
 
+      - name: Upload ISO as GitHub artifact (backup)
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-11-iso
+          path: ${{ github.workspace }}/*.iso
+          retention-days: 3
+
       - name: Upload ISO to Google Drive
+        continue-on-error: true
         run: |
           $iso = Get-ChildItem -Path "$env:GITHUB_WORKSPACE" -Filter "*.iso" | Select-Object -First 1
           if (-not $iso) {
@@ -99,6 +107,10 @@ jobs:
           if (-not $folder) { $folder = "Windows-ISOs" }
 
           Write-Host "Uploading $($iso.Name) to ${remote}:${folder}..."
-          rclone copy "$($iso.FullName)" "${remote}:${folder}" -P --drive-chunk-size 64M --transfers 4
-          Write-Host "Upload finished successfully!"
+          rclone copy "$($iso.FullName)" "${remote}:${folder}" -P --drive-chunk-size 256M --transfers 1 --checkers 2 --tpslimit 2 --retries 10 --low-level-retries 20 --timeout 10m
+          if ($LASTEXITCODE -ne 0) {
+              Write-Warning "Google Drive upload failed (rate limited). ISO is still available as a GitHub artifact."
+          } else {
+              Write-Host "Upload finished successfully!"
+          }
         shell: pwsh
