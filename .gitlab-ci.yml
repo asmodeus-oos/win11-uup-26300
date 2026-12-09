@@ -1,0 +1,24 @@
+image: ubuntu:22.04
+
+stages:
+  - build
+
+variables:
+  DEBIAN_FRONTEND: noninteractive
+
+build_iso:
+  stage: build
+  timeout: 3h
+  script:
+    - apt-get update
+    - apt-get install -y --no-install-recommends aria2 cabextract wimtools chntpw genisoimage rclone
+    - chmod +x uup_download_linux.sh
+    - bash uup_download_linux.sh
+    - |
+      ISO=$(find . -type f -name "*.iso" | head -n 1)
+      echo "Built ISO: $ISO"
+      if [ -z "$ISO" ]; then echo "ERROR: No ISO generated"; exit 1; fi
+    - printf '%s' "$RCLONE_CONFIG" > /tmp/rclone.conf
+    - rclone copy "$ISO" "gdrive:Windows-ISOs" --config /tmp/rclone.conf -P --drive-chunk-size 64M --transfers 4
+  after_script:
+    - rm -f /tmp/rclone.conf
