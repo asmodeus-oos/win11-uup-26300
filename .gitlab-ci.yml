@@ -10,7 +10,7 @@ build_iso:
   stage: build
   timeout: 3h
   script:
-    - apt-get update
+    - apt-get update -o Acquire::Retries=5 || apt-get update -o Acquire::Retries=5 || true
     - apt-get install -y --no-install-recommends aria2 cabextract wimtools chntpw genisoimage rclone
     - chmod +x uup_download_linux.sh
     - bash uup_download_linux.sh
